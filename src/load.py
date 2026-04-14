@@ -95,22 +95,29 @@ def load_fights(conn, df: pd.DataFrame):
         conn: active psycopg2 connection
         df: transformed fights DataFrame
     """
+    df = df.copy()
     cols = [c.lower() for c in df.columns]
     df.columns = cols
 
-    rows = [
-        (
-            row['r_fighter'],
-            row['b_fighter'],
-            row.get('winner'),
-            row['date'] if pd.notna(row['date']) else None,
-            row.get('location'),
-            row.get('title_bout') == 'True'
-        )
-        for _, row in df.iterrows()
-    ]
+    df['title_bout'] = df['fight_type'].str.contains('Title', na=False)
+
+    # Replace NaN (float or string) with None so psycopg2 inserts NULL
+    for col in ('winner', 'location'):
+        if col in df.columns:
+            df[col] = df[col].where(df[col].notna() & (df[col] != 'NaN'), other=None)
+    df['date'] = df['date'].where(df['date'].notna(), None)
+
+    rows = list(zip(
+        df['r_fighter'],
+        df['b_fighter'],
+        [None if pd.isna(v) else v for v in df['winner']] if 'winner' in df.columns else [None] * len(df),
+        [None if pd.isna(v) else v for v in df['date']],
+        [None if pd.isna(v) else v for v in df['location']] if 'location' in df.columns else [None] * len(df),
+        df['title_bout'],
+    ))
 
     with conn.cursor() as cur:
+        cur.execute("DELETE FROM fights;")
         execute_values(cur, """
             INSERT INTO fights (r_fighter, b_fighter, winner, date, location, title_bout)
             VALUES %s;

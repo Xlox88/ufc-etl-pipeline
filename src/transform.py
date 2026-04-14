@@ -109,6 +109,9 @@ def transform_fights(df: pd.DataFrame) -> pd.DataFrame:
 
     df['date'] = pd.to_datetime(df['date'], errors='coerce')
 
+    if 'title_bout' in df.columns:
+        df['title_bout'] = df['title_bout'].str.strip().str.lower().map({'t': True, 'f': False})
+
     df = df.dropna(subset=['r_fighter', 'b_fighter'])
 
     print(f"Transformed {len(df)} fight records")
